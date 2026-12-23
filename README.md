@@ -493,7 +493,7 @@ It also takes an optional `onLangChange(code)` prop, called with `"en"` or `"es"
 
 ### Running the Screening Tool as a Website
 
-`site/` wraps the component in a page with a crisis bar on top and the Access To notice below. It needs Node 20.19 or later.
+`site/` wraps the component in a page with a crisis bar on top and the Access To notice below. It needs Node 20.19 or later in the 20 line, or Node 22.12 or later.
 
 ```bash
 npm install        # once
