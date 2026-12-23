@@ -6,13 +6,13 @@
  */
 
 export const REFERRAL_STATUSES = [
-  { id: "pending", label: "Pending", color: "#64748b" },
-  { id: "contacted", label: "Contacted", color: "#d97706" },
-  { id: "enrolled", label: "Enrolled", color: "#059669" },
+  { id: "pending", label: "Pending", color: "#475569" },
+  { id: "contacted", label: "Contacted", color: "#b45309" },
+  { id: "enrolled", label: "Enrolled", color: "#047857" },
   { id: "completed", label: "Completed", color: "#1e6bb8" },
-  { id: "declined", label: "Declined", color: "#dc2626" },
+  { id: "declined", label: "Declined", color: "#b91c1c" },
   { id: "no_response", label: "No Response", color: "#9333ea" },
-  { id: "waitlisted", label: "Waitlisted", color: "#d97706" },
+  { id: "waitlisted", label: "Waitlisted", color: "#b45309" },
 ];
 
 export const STATUS_MAP = Object.fromEntries(REFERRAL_STATUSES.map(s => [s.id, s]));

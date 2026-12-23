@@ -1,25 +1,30 @@
 /**
  * Client history management.
- * Stores completed screenings indexed by Client ID in localStorage.
+ * Stores completed screenings indexed by Client ID, through storage.js.
  * Enables loading previous screenings and comparing changes over time.
+ *
+ * History is kept only when staff have turned on "Save screenings on this
+ * computer" (device mode in storage.js). In the default memory mode nothing is
+ * saved, so every function here sees an empty history.
  *
  * Storage key: "sdoh-client-history"
  * Format: { [clientId]: [ { date, intake, responses, referrals, compositeScore } ] }
  */
 
+import { readItem, writeItem } from "./storage.js";
+
 const HISTORY_KEY = "sdoh-client-history";
 
 function loadHistory() {
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
+    const raw = readItem(HISTORY_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch { return {}; }
 }
 
 function saveHistory(history) {
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
-  } catch { /* localStorage unavailable or full */ }
+  // Does nothing in memory mode, or when the browser's storage is full or blocked.
+  writeItem(HISTORY_KEY, JSON.stringify(history));
 }
 
 /**

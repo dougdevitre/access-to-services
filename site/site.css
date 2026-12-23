@@ -1,0 +1,111 @@
+/* Page frame around the screening tool: crisis bar, focus styles, notice. */
+/* The tool itself styles its own controls. Nothing here loads from another site. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: #f8fafc;
+  color: #1e293b;
+  font-family: "Source Sans 3", "Source Sans Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* Every control gets a visible keyboard focus ring. */
+:focus-visible {
+  outline: 3px solid #1e293b;
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  z-index: 1000;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e293b;
+  font-weight: 700;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+.crisis-bar {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.crisis-bar ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 10px 12px;
+  list-style: none;
+}
+
+.crisis-bar a {
+  display: inline-block;
+  padding: 6px 0;
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.crisis-bar a:focus-visible {
+  outline-color: #ffffff;
+}
+
+main {
+  display: block;
+}
+
+.site-notice {
+  max-width: 780px;
+  margin: 8px auto 0;
+  padding: 16px 12px 40px;
+  border-top: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 15px;
+}
+
+.site-notice p {
+  margin: 0 0 10px;
+}
+
+.site-notice strong {
+  color: #1e293b;
+}
+
+.site-notice a {
+  color: #1d4ed8;
+  text-underline-offset: 3px;
+}
+
+.noscript {
+  max-width: 780px;
+  margin: 24px auto;
+  padding: 0 12px;
+}
+
+@media print {
+  .crisis-bar,
+  .skip-link {
+    display: none;
+  }
+}
