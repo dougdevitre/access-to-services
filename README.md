@@ -493,7 +493,7 @@ It also takes an optional `onLangChange(code)` prop, called with `"en"` or `"es"
 
 ### Running the Screening Tool as a Website
 
-`site/` wraps the component in a page with a crisis bar on top and the Access To notice below. It needs Node 20.19 or later in the 20 line, or Node 22.12 or later.
+`site/` wraps the component in a page with a crisis bar on top and the Access To notice below. The site's build and test tools need Node 22.22 or later (Node 22 or 24). The validation scripts still run on older versions.
 
 ```bash
 npm install        # once
