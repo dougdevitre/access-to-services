@@ -431,7 +431,8 @@ access-to-services/
 ├── i18n.js                     # English + Spanish translations (130+ strings)
 ├── mo-resources.json           # Verified Missouri resource directory (55 entries)
 ├── mo-resources.schema.json    # JSON Schema for resource validation
-├── access-to-services.skill    # Skill sources (gzipped tar; the install zip is built from it)
+├── skill/                      # Skill sources: SKILL.md, references/, templates/ (edit these)
+├── access-to-services.skill    # Built package (gzipped tar made from skill/ by scripts/build-skill.sh)
 ├── SCHEMA.md                   # Human-readable schema & query guide
 ├── eval-results.md             # Skill routing evaluation (15 test cases)
 ├── scripts/
@@ -468,7 +469,7 @@ Add Access to Services to Claude at [claude.ai](https://claude.ai) in a few clic
 These steps come from Claude's help center: [Use Skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 If the link 404s, the first release hasn't been published yet.
 
-Don't upload `access-to-services.skill` itself: it is a gzipped tarball, and claude.ai only takes a `.zip`. It holds the skill sources; `scripts/build-skill-zip.sh` extracts it and builds the same install file into `dist/`, and the Skill package workflow republishes it on every change to `main`.
+Don't upload `access-to-services.skill` itself: it is a gzipped tarball, and claude.ai only takes a `.zip`. It is the built package. The skill's sources are in `skill/`, and `scripts/build-skill.sh` builds the package from them. `scripts/build-skill-zip.sh` builds the same install file into `dist/`, and the Skill package workflow republishes it on every change to `main`.
 
 ### Embedding the React Component
 
