@@ -62,7 +62,8 @@ describe("site/index.html", () => {
 });
 
 describe("where data is stored", () => {
-  it("only storage.js touches the browser's storage", () => {
+  // Quick exit (site/safety/safety.js) may delete saved entries and nothing more: tests/safety.test.mjs checks that.
+  it("only storage.js reads or writes the browser's storage", () => {
     for (const file of ["intake-app.jsx", "client-history.js", "referral-tracker.js", "resource-matcher.js", "i18n.js", "site/main.jsx"]) {
       expect(read(file), `${file} must go through storage.js`).not.toMatch(/\b(localStorage|sessionStorage|indexedDB|document\.cookie)\b/);
     }

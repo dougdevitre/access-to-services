@@ -15,6 +15,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  delete window.__accessToLeaving;
 });
 
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -106,6 +107,16 @@ describe("memory mode (the default)", () => {
     const after = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(true);
+  });
+
+  it("does not ask when Quick exit is leaving, because leaving fast matters more than the answers", () => {
+    render(<SDOHIntakeApp />);
+    type("Client ID", "T-4");
+    // site/safety/safety.js sets this just before it replaces the page.
+    window.__accessToLeaving = true;
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
   });
 
   it("offers to delete screenings an earlier session left in the browser", () => {

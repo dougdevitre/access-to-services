@@ -441,8 +441,11 @@ access-to-services/
 │   ├── eligibility.test.js     # 58 automated tests (FPL, eligibility, data integrity)
 │   ├── storage.test.mjs        # Storage modes: nothing saved by default, opt-in saving, clearing
 │   ├── intake-app.test.jsx     # The whole screening flow in a simulated browser
+│   ├── safety.test.mjs         # Quick exit, the danger-first question and the safety help
 │   └── site-config.test.mjs    # Hosting headers, page shell, and who may touch browser storage
 ├── site/                       # The website around the tool: index.html, main.jsx, site.css
+│   ├── safety/                 # Quick exit, danger-first question, safety help (plain JS + CSS, same files as access-to-mediation)
+│   └── public/leave.html       # Where Quick exit goes when JavaScript is off
 ├── vite.config.mjs             # Builds site/ into dist/ and copies mo-resources.json
 ├── vercel.json                 # Hosting settings and security headers
 ├── .github/
@@ -499,10 +502,20 @@ It also takes an optional `onLangChange(code)` prop, called with `"en"` or `"es"
 npm install        # once
 npm run dev        # local preview at http://localhost:5173
 npm run build      # writes the site to dist/
-npm run test:site  # storage, screening flow and hosting-settings tests
+npm run test:site  # storage, screening flow, safety parts and hosting-settings tests
 ```
 
 `vercel.json` holds the hosting settings: the build command, the output folder and the security headers. The content security policy lets the page load only its own files, so the tool makes no request to any other site. The site is not online yet.
+
+### Safety on the website
+
+The page opens with one question, in English and Spanish: "Is anyone in danger right now?" A yes shows 911, 988 and the National Domestic Violence Hotline. A no opens the tool. The question is asked every time the page is opened, and the answer is not saved.
+
+A **Quick exit** button stays at the top of every screen. It covers the page, deletes anything the tool saved in this browser, and opens a weather website in place of the tool, so the Back button does not return to it. Pressing the Shift key 3 times does the same. It does not ask first. If screenings are saved on this computer, Quick exit deletes them.
+
+Quick exit cannot erase the browser's history, and it cannot hide the site from software that watches the device. The **Safety help** link at the top of every screen explains how to remove the site from the history, and when to use a private window or another device.
+
+All of this is plain HTML in `site/index.html`, so it shows even when JavaScript is off. `site/safety/safety.js` wires it up. The files in `site/safety/` are kept identical to the ones in access-to-mediation, so they can move into a shared app kit later. The Spanish text is a draft: a professional translator has not reviewed it yet, and the page says so.
 
 ### Privacy on this computer
 
@@ -513,7 +526,7 @@ The tool has two ways to handle data, shown at the top of the first step:
 | **Nothing is saved** (default) | Nothing is written to the browser. Answers are cleared when you start a new screening, reload the page or close the tab. The browser asks before a reload or close while answers are on screen. | Shared or public computers |
 | **Save screenings on this computer** (staff turn it on) | The screening in progress and up to 10 past screenings per client ID are kept in this browser's `localStorage`, until staff press **"Clear saved screenings and stop saving"**. | A private work computer |
 
-Either way, nothing is sent to a server. All browser storage goes through `storage.js`, and a test fails if another file uses it directly.
+Either way, nothing is sent to a server. All browser storage goes through `storage.js`, and a test fails if another file uses it directly. Quick exit is the one exception: it can delete what was saved, and nothing more.
 
 ### Running Validation & Tests
 
@@ -527,7 +540,7 @@ node tests/eligibility.test.js
 # Run both
 npm run check
 
-# Website tests (storage modes, the screening flow, hosting settings). Needs `npm install` first.
+# Website tests (storage modes, the screening flow, the safety parts, hosting settings). Needs `npm install` first.
 npm run test:site
 ```
 
@@ -557,10 +570,11 @@ The React component includes:
 - Keyboard support: a dialog takes focus when it opens, keeps Tab inside it, closes on Escape and returns focus to the button that opened it
 - Text colors with a contrast ratio of at least 4.5:1 on the backgrounds they sit on
 - On the website: a skip link, a visible focus ring, and a crisis bar with phone links on every step
+- On the website: "Skip to main content" and Quick exit are the first two stops for the Tab key, focus moves to each part of the safety help as it opens, and each press of Shift is announced
 - Screen reader announcements via `role="status"` and `role="alert"` for crisis warnings and progress
 - Language toggle (English / Spanish) with `lang` attribute on root element
 
-An automated scan (axe-core 4.14, WCAG 2.2 A and AA rules) of every step and dialog at phone width reported no findings on 2026-12-23. An automated scan does not replace a check by a person who uses a screen reader, which has not been done yet.
+An automated scan (axe-core 4.14, WCAG 2.2 A and AA rules) of every step and dialog at phone width reported no findings on 2026-12-23. The safety question, the safety help and the Quick exit row were scanned the same way on the same day, also with no findings. An automated scan does not replace a check by a person who uses a screen reader, which has not been done yet.
 
 ---
 
