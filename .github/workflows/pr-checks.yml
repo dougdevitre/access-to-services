@@ -29,8 +29,9 @@ jobs:
         run: bash scripts/build-skill.sh --check
 
       # facts/ledger.json: every verified phone number, dollar figure, deadline
-      # and program-status claim, with its primary source and date. The skill's
-      # text lives only inside access-to-services.skill, so extract it first and
+      # and program-status claim, with its primary source and date. The ledger
+      # names files by their path inside the package (built from skill/ and the
+      # repo's data files; the step above keeps it current), so extract it and
       # point the check at the extracted access-to-services/ folder. Fails when
       # a fact is past its recheck date, a listed file is missing, or the text
       # no longer carries the ledger's value.

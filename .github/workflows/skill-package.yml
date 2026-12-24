@@ -2,6 +2,7 @@ name: Skill package
 
 # Builds the install file people upload to claude.ai: dist/access-to-services.zip,
 # made by scripts/build-skill-zip.sh from the contents of access-to-services.skill
+# (the package scripts/build-skill.sh builds from skill/)
 # (one top-level folder named after the skill, runtime files only, frontmatter
 # validated, every file SKILL.md names present).
 #   - pull requests: build and validate it, and attach it to the run as an artifact
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - "access-to-services.skill"
+      - "skill/**"
       - "DISCLAIMER.md"
       - "LICENSE"
       - "scripts/build-skill-zip.sh"
@@ -22,6 +24,7 @@ on:
     branches: [main]
     paths:
       - "access-to-services.skill"
+      - "skill/**"
       - "DISCLAIMER.md"
       - "LICENSE"
       - "scripts/build-skill-zip.sh"

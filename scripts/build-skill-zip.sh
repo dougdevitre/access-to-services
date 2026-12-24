@@ -10,9 +10,10 @@
 # commit always gives a byte-identical zip (sorted entries, fixed mtimes and
 # modes, no extra file attributes).
 #
-# This repo keeps the skill sources (SKILL.md, references/, templates/) only
-# inside access-to-services.skill, a gzipped tarball that claude.ai's ZIP upload
-# won't take. So the zip is built from that tarball's contents: it is extracted
+# The skill sources (SKILL.md, references/, templates/) are in skill/, and
+# scripts/build-skill.sh packs them into access-to-services.skill, a gzipped
+# tarball that claude.ai's ZIP upload won't take. CI keeps that tarball equal to
+# its sources, so the zip is built from the tarball's contents: it is extracted
 # to a temp dir, the repo's DISCLAIMER.md and LICENSE are added, and that folder
 # is zipped. The tarball itself is not changed (scripts/build-skill.sh owns it).
 #

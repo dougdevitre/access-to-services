@@ -65,7 +65,7 @@ cd access-to-services
 1. Run validation: `node scripts/validate.js`
 2. Run tests: `node tests/eligibility.test.js`
 3. Test any JSX changes in a React environment
-4. Rebuild the skill package whenever its sources change (`mo-resources.json`, `SCHEMA.md` or `eval-results.md`): run `bash scripts/build-skill.sh` and commit `access-to-services.skill`. Claude loads the package, not the repo, and CI fails if it is stale.
+4. Edit the skill in `skill/` (`SKILL.md`, `references/`, `templates/`), never inside the package. Rebuild the skill package whenever its sources change (anything in `skill/`, or `mo-resources.json`, `SCHEMA.md` or `eval-results.md`): run `bash scripts/build-skill.sh` and commit `access-to-services.skill` with your change. Claude loads the package, not the repo, and CI fails if it is stale.
 
 ### Code Style
 

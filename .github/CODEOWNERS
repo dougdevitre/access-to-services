@@ -13,3 +13,6 @@ i18n.js @dougdevitre
 
 # CI/CD
 .github/ @dougdevitre
+
+# The skill Claude loads: its instructions, references and templates
+skill/ @dougdevitre
