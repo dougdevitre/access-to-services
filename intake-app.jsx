@@ -135,7 +135,12 @@ export default function SDOHIntakeApp({ onLangChange } = {}) {
     && (screenedCount > 0 || intake.clientId !== "" || intake.monthlyIncome !== "" || intake.county !== "");
   useEffect(() => {
     if (!hasUnsavedWork) return;
-    const warn = (e) => { e.preventDefault(); e.returnValue = true; };
+    const warn = (e) => {
+      // Quick exit (site/safety/safety.js) sets this flag. Leaving fast matters more than the answers.
+      if (window.__accessToLeaving) return;
+      e.preventDefault();
+      e.returnValue = true;
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [hasUnsavedWork]);
