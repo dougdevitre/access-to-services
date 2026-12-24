@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A screening and referral tool for social service staff in Missouri. Nothing is saved unless you turn saving on." />
+    <meta name="referrer" content="no-referrer" />
+    <title>Access to Services: screening and referral tool</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./site.css" />
+    <link rel="stylesheet" href="./safety/safety.css" />
+  </head>
+  <body>
+    <!--
+      Safety parts of the page: Quick exit, the danger-first question and the
+      safety help. They are plain HTML, so they show even when JavaScript is off,
+      and they are in English and Spanish because no language has been chosen yet.
+      safety/safety.js wires them up. The Spanish text has not been reviewed by a
+      professional translator yet, and the page says so.
+    -->
+    <a class="at-skip" href="#safety" data-skip-main>Skip to main content <span lang="es">· Ir al contenido principal</span></a>
+    <a class="at-skip at-skip-exit" href="./leave.html" rel="nofollow noreferrer" data-quick-exit>Quick exit: leave this site now <span lang="es">· Salida rápida: salir de este sitio ahora</span></a>
+
+    <p class="at-crisis-line" data-gate-only>
+      In danger now? Call <a href="tel:911">911</a>. For crisis support, call or text <a href="tel:988">988</a>.
+      <span class="at-also" lang="es">¿Está en peligro ahora? Llame al <a href="tel:911">911</a>. Para apoyo en crisis, llame o envíe un texto al <a href="tel:988">988</a>.</span>
+    </p>
+
+    <div class="at-exit-row" data-safety-bar data-clear-keys="sdoh-intake-session sdoh-client-history sdoh-storage-mode">
+      <a class="at-link" href="#safety" data-open-safety><span class="at-lang-en">Safety help</span><span class="at-lang-es" lang="es">Ayuda de seguridad</span></a>
+      <div class="at-exit">
+        <span class="at-exit-dots" data-exit-dots aria-hidden="true"><i></i><i></i><i></i></span>
+        <a class="at-exit-button" href="./leave.html" rel="nofollow noreferrer" data-quick-exit>
+          <span><span class="at-lang-en">Quick exit · </span><span lang="es">Salida rápida</span></span>
+          <small class="at-lang-en">Leaves this site. Deletes saved data.</small>
+          <small class="at-lang-es" lang="es">Sale de este sitio. Borra los datos guardados.</small>
+        </a>
+      </div>
+      <p class="at-visually-hidden" role="status" data-exit-status></p>
+    </div>
+
+    <section class="at-panel" id="safety" data-safety-panel data-app="#root" data-focus="#main" aria-labelledby="at-gate-title">
+      <h1 id="at-gate-title">Is anyone in danger right now? <span class="at-also" lang="es">¿Alguien está en peligro ahora mismo?</span></h1>
+      <p class="at-actions">
+        <a class="at-button at-button-urgent" href="#help-now" data-gate-yes>Yes. Show me help now. <span class="at-also" lang="es">Sí. Quiero ayuda ahora.</span></a>
+        <a class="at-button" href="#root" data-gate-no>No. Continue to the tool. <span class="at-also" lang="es">No. Continuar a la herramienta.</span></a>
+      </p>
+
+      <div id="help-now" data-help-now>
+        <div lang="en">
+          <h2>Help now</h2>
+          <ul>
+            <li>If you or someone else is in danger, call <a href="tel:911">911</a>.</li>
+            <li>For crisis support, call or text <a href="tel:988">988</a>.</li>
+            <li>National Domestic Violence Hotline: call <a href="tel:+18007997233">1-800-799-7233</a> or text START to 88788. It is free and open 24 hours a day.</li>
+            <li>If it is not safe to talk, you can text.</li>
+          </ul>
+        </div>
+        <div lang="es">
+          <h2>Ayuda ahora</h2>
+          <ul>
+            <li>Si usted u otra persona está en peligro, llame al <a href="tel:911">911</a>.</li>
+            <li>Para apoyo en crisis, llame o envíe un texto al <a href="tel:988">988</a>. En español: llame al 988 y marque 2, o envíe AYUDA al 988.</li>
+            <li>Línea Nacional contra la Violencia Doméstica: llame al <a href="tel:+18007997233">1-800-799-7233</a> o envíe START al 88788. Es gratis y atiende las 24 horas del día.</li>
+            <li>Si no es seguro hablar, puede enviar un texto.</li>
+          </ul>
+        </div>
+        <p class="at-actions">
+          <a class="at-button" href="#root" data-gate-no>Continue to the tool <span class="at-also" lang="es">Continuar a la herramienta</span></a>
+        </p>
+      </div>
+
+      <div data-about-exit>
+        <div lang="en">
+          <h2>Quick exit</h2>
+          <p>The Quick exit button is at the top of every screen. It opens a weather website in place of this one. You can also press the Shift key 3 times.</p>
+          <p>Quick exit deletes anything this tool saved in this browser, including saved screenings. It does not ask first.</p>
+          <p>Quick exit does not erase your browsing history. <a href="#clear-history" data-show-history>How to clear your history</a></p>
+        </div>
+        <div lang="es">
+          <h2>Salida rápida</h2>
+          <p>El botón Salida rápida está arriba en todas las pantallas. Abre un sitio web del tiempo en lugar de este. También puede presionar la tecla Shift (Mayús) 3 veces.</p>
+          <p>La Salida rápida borra todo lo que esta herramienta guardó en este navegador, incluso las evaluaciones guardadas. No pregunta antes.</p>
+          <p>La Salida rápida no borra su historial de navegación. <a href="#clear-history" data-show-history>Cómo borrar su historial</a></p>
+        </div>
+      </div>
+
+      <div id="clear-history" data-clear-history>
+        <div lang="en">
+          <h2>How to clear your history</h2>
+          <p>Quick exit does not erase your history. Someone who looks at this device may still see that you visited this site.</p>
+
+          <h3>Remove only this site</h3>
+          <p>Clearing all of your history at once can be noticed. It can also sign you out of other websites. It is often safer to remove only the pages you want to keep private.</p>
+          <ol>
+            <li>Open your browser's history. In most browsers, open the menu and choose History. The menu is three dots or three lines, near the top or bottom of the screen. In Safari on an iPhone, open a new tab and tap the clock icon. On an older iPhone, tap the book icon first.</li>
+            <li>Find the pages from this site.</li>
+            <li>Remove each one. Look for Delete, Remove, a trash can or an X next to the page. On a phone, you may need to tap Edit or Select first, swipe the page to the side, or press and hold it. On a computer, you may need to tick a box or right-click the page.</li>
+          </ol>
+          <p>Your browser's own help has the exact steps. Search its help for "delete history".</p>
+
+          <h3>Next time, use a private window</h3>
+          <p>A private window does not keep a list of the pages you visit after you close it. Chrome calls it Incognito. Edge calls it InPrivate. Safari and Firefox call it Private. Samsung Internet calls it Secret mode.</p>
+
+          <h3>If someone may be watching this device</h3>
+          <p>Some software can record what you do on a phone or computer. Clearing your history does not stop it. If you can, use a device the other person cannot reach, like a computer at a public library or a trusted friend's phone.</p>
+        </div>
+        <div lang="es">
+          <h2>Cómo borrar su historial</h2>
+          <p>La Salida rápida no borra su historial. Quien revise este dispositivo todavía podría ver que usted visitó este sitio.</p>
+
+          <h3>Quite solo este sitio</h3>
+          <p>Borrar todo el historial de una vez puede llamar la atención. También puede cerrar sus sesiones en otros sitios web. Muchas veces es más seguro quitar solo las páginas que quiere mantener en privado.</p>
+          <ol>
+            <li>Abra el historial de su navegador. En la mayoría de los navegadores, abra el menú y elija Historial. El menú son tres puntos o tres líneas, cerca de la parte de arriba o de abajo de la pantalla. En Safari en un iPhone, abra una pestaña nueva y toque el ícono del reloj. En un iPhone más antiguo, toque primero el ícono del libro.</li>
+            <li>Busque las páginas de este sitio.</li>
+            <li>Quite cada una. Busque Eliminar, Quitar, un bote de basura o una X junto a la página. En un teléfono, quizás tenga que tocar primero Editar o Seleccionar, deslizar la página hacia un lado o mantenerla presionada. En una computadora, quizás tenga que marcar una casilla o hacer clic derecho en la página.</li>
+          </ol>
+          <p>La ayuda de su navegador tiene los pasos exactos. Busque «borrar historial» en esa ayuda.</p>
+
+          <h3>La próxima vez, use una ventana privada</h3>
+          <p>Una ventana privada no guarda la lista de las páginas que usted visita después de cerrarla. Chrome la llama Incógnito. Edge la llama InPrivate. Safari y Firefox la llaman Privada. Samsung Internet la llama Modo secreto.</p>
+
+          <h3>Si alguien puede estar vigilando este dispositivo</h3>
+          <p>Algunos programas pueden grabar lo que usted hace en un teléfono o una computadora. Borrar su historial no los detiene. Si puede, use un dispositivo que la otra persona no pueda usar, como una computadora en una biblioteca pública o el teléfono de una persona de confianza.</p>
+
+          <p class="at-note">Esta traducción al español todavía no ha sido revisada por un traductor profesional.</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="root"></div>
+    <noscript>
+      <div class="noscript">
+        <p><strong>This tool needs JavaScript.</strong> Turn it on in your browser, then reload the page.</p>
+        <p><strong>In danger now? Call 911. For crisis support, call or text 988.</strong></p>
+      </div>
+    </noscript>
+    <script type="module" src="./safety/safety.js"></script>
+    <script type="module" src="./main.jsx"></script>
+  </body>
+</html>

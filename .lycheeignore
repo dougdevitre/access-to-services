@@ -40,3 +40,20 @@
 # the coalition's site) and remove this entry once the redirect target is
 # confirmed and the link updated. Scoped to the bare home page only.
 ^https?://mocadsv\.org/?$
+
+# hakc.org (Housing Authority of Kansas City; mo-resources.json, and
+# skill/references/mo-resources.md) times out for the link checker on GitHub
+# runners: the monthly run on 2026-12-01 (issue #22) and the PR #23 run on
+# 2026-12-23. The home page loads normally for a browser-like fetch (checked
+# 2026-12-23). Slow or filtered for bots, not a dead site. Scoped to the bare
+# home page only.
+^https?://(www\.)?hakc\.org/?$
+
+# oxfordhouse.org (Oxford House recovery homes; skill/references/substance-use.md)
+# answers the link checker with a 301 redirect that lychee does not follow
+# (PR #23 run, 2026-12-23: "[301] https://oxfordhouse.org/ Rejected status
+# code"). A stored copy of the home page loads (checked 2026-12-23), but the
+# live redirect target was not confirmed. Check it by hand in a browser, update
+# the link if the site has moved, and then remove this entry. Scoped to the
+# bare home page only.
+^https?://oxfordhouse\.org/?$

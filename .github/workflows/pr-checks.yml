@@ -79,3 +79,40 @@ jobs:
                 labels: [...labels],
               });
             }
+
+  # The website around the screening tool (site/, storage.js, vercel.json).
+  # Nothing is deployed here: this only tests and builds it.
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The site's test tools (jsdom) need Node 22.22 or later.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test the storage modes, the screening flow, the safety parts and the hosting settings
+        run: npm run test:site
+
+      - name: Build the site
+        run: npm run build
+
+      - name: Check the built site
+        run: |
+          test -f dist/index.html
+          # Quick exit: its links, the page it falls back to when JavaScript is off, and the crisis line.
+          test -f dist/leave.html
+          test "$(grep -c 'href="./leave.html"' dist/index.html)" -ge 2
+          grep -q 'data-safety-bar' dist/index.html
+          grep -q 'class="at-crisis-line"' dist/index.html
+          # The tool loads the resource directory at run time: the built copy must be the checked one.
+          cmp mo-resources.json dist/mo-resources.json
+          # The page itself may load only its own files.
+          if grep -E '(src|href)="(https?:)?//' dist/index.html; then
+            echo "dist/index.html loads a file from another site" >&2
+            exit 1
+          fi

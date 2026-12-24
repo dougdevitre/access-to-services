@@ -1,8 +1,9 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useId, useRef } from "react";
 import { LANGUAGES, t } from "./i18n.js";
 import { matchResources, generateHandoffScript } from "./resource-matcher.js";
 import { REFERRAL_STATUSES, STATUS_MAP, createReferral, generateReferralSummary } from "./referral-tracker.js";
 import { saveScreening, getClientScreenings, hasHistory, compareScreenings } from "./client-history.js";
+import { getStorageMode, setStorageMode, hasSavedData, clearSavedData, readItem, writeItem, removeItem } from "./storage.js";
 
 const DOMAIN_IDS = [
   "food", "housing", "safety", "transportation", "utilities", "financial",
@@ -34,26 +35,27 @@ const fplPct = (income, size) => Math.round((income * 12 / fplFor(size)) * 100);
 
 const RESPONSE_MAP = { no_concern: 0, concern: 1, crisis: 2 };
 const RESPONSE_LABELS = { no_concern: "No concern", concern: "Some concern", crisis: "Urgent / Crisis" };
-const RESPONSE_COLORS = { no_concern: "#059669", concern: "#d97706", crisis: "#dc2626" };
+// Text in these colors keeps a contrast of at least 4.5:1 on the light backgrounds used here.
+const RESPONSE_COLORS = { no_concern: "#047857", concern: "#b45309", crisis: "#b91c1c" };
 
 const STORAGE_KEY = "sdoh-intake-session";
 
+// The session is kept only in device mode (see storage.js). In the default
+// memory mode these read nothing and write nothing.
 function loadSession() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readItem(STORAGE_KEY);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch { return null; }
 }
 
 function saveSession(step, intake, responses) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ step, intake, responses, savedAt: Date.now() }));
-  } catch { /* localStorage unavailable or full — ignore */ }
+  writeItem(STORAGE_KEY, JSON.stringify({ step, intake, responses, savedAt: Date.now() }));
 }
 
 function clearSession() {
-  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  removeItem(STORAGE_KEY);
 }
 
 const INITIAL_INTAKE = {
@@ -63,7 +65,12 @@ const INITIAL_INTAKE = {
   employmentStatus: "unemployed", currentBenefits: [], housingStatus: "stable",
 };
 
-export default function SDOHIntakeApp() {
+/**
+ * @param {object} [props]
+ * @param {(lang: string) => void} [props.onLangChange] Called with the language code
+ *   whenever it changes, so a page around the tool can match it.
+ */
+export default function SDOHIntakeApp({ onLangChange } = {}) {
   const saved = loadSession();
   const [lang, setLang] = useState(saved?.lang ?? "en");
   const [step, setStep] = useState(saved?.step ?? 0);
@@ -71,12 +78,30 @@ export default function SDOHIntakeApp() {
   const [responses, setResponses] = useState(saved?.responses ?? {});
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [copyContent, setCopyContent] = useState("");
+  const [copied, setCopied] = useState(false);
   const [referrals, setReferrals] = useState(saved?.referrals ?? []);
   const [resourceData, setResourceData] = useState(null);
   const [handoffScript, setHandoffScript] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [storageMode, setMode] = useState(getStorageMode);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [storageBlocked, setStorageBlocked] = useState(false);
+  const [savedDataFound, setSavedDataFound] = useState(hasSavedData);
 
   const T = (key, params) => t(lang, key, params);
+
+  // Inside Claude the page offers sendPrompt(text). On a plain website it does not,
+  // so the "Send to Chat" button is left out there.
+  const hasChat = typeof sendPrompt === "function";
+
+  useEffect(() => { onLangChange?.(lang); }, [lang, onLangChange]);
+
+  // Another tab can turn saving on or off. Follow it, so the status shown here is true.
+  useEffect(() => {
+    const sync = () => { setMode(getStorageMode()); setSavedDataFound(hasSavedData()); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   // Load resource directory on mount
   useEffect(() => {
@@ -86,13 +111,9 @@ export default function SDOHIntakeApp() {
       .catch(() => {});
   }, []);
 
-  // Persist session on changes
-  useEffect(() => { saveSession(step, intake, responses); }, [step, intake, responses]);
-
-  // Auto-match resources when reaching results step
-  const matchedResources = (step >= 2 && resourceData && flaggedIds.length > 0)
-    ? matchResources(resourceData, flaggedIds, intake.county, intake.state)
-    : {};
+  // Persist session on changes (device mode only; storageMode is listed so that
+  // turning saving on stores the screening already in progress)
+  useEffect(() => { saveSession(step, intake, responses); }, [step, intake, responses, storageMode]);
 
   const updateIntake = (field, value) => setIntake(prev => ({ ...prev, [field]: value }));
   const updateResponse = (domainId, value) => setResponses(prev => ({ ...prev, [domainId]: value }));
@@ -102,6 +123,48 @@ export default function SDOHIntakeApp() {
   const concernIds = DOMAIN_IDS.filter(id => responses[id] === "concern");
   const compositeScore = DOMAIN_IDS.reduce((sum, id) => sum + (RESPONSE_MAP[responses[id]] || 0), 0);
   const screenedCount = DOMAIN_IDS.filter(id => responses[id]).length;
+
+  // Auto-match resources when reaching results step. This must come after
+  // flaggedIds: read any earlier, it throws as soon as the directory has loaded.
+  const matchedResources = (step >= 2 && resourceData && flaggedIds.length > 0)
+    ? matchResources(resourceData, flaggedIds, intake.county, intake.state)
+    : {};
+
+  // In memory mode a reload or a closed tab loses the answers, so ask first.
+  const hasUnsavedWork = storageMode === "memory"
+    && (screenedCount > 0 || intake.clientId !== "" || intake.monthlyIncome !== "" || intake.county !== "");
+  useEffect(() => {
+    if (!hasUnsavedWork) return;
+    const warn = (e) => {
+      // Quick exit (site/safety/safety.js) sets this flag. Leaving fast matters more than the answers.
+      if (window.__accessToLeaving) return;
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedWork]);
+
+  const handleStartSaving = () => {
+    if (setStorageMode("device")) {
+      setMode("device");
+      setStorageBlocked(false);
+    } else {
+      setStorageBlocked(true);
+    }
+  };
+
+  const handleClearSaved = () => {
+    setStorageMode("memory"); // also deletes every saved session and screening
+    setMode("memory");
+    setConfirmClear(false);
+    setSavedDataFound(false);
+  };
+
+  const handleDeleteOldData = () => {
+    clearSavedData();
+    setSavedDataFound(false);
+  };
 
   const pct = intake.monthlyIncome && intake.householdSize
     ? fplPct(parseFloat(intake.monthlyIncome), parseInt(intake.householdSize))
@@ -175,21 +238,24 @@ export default function SDOHIntakeApp() {
     return lines.join("\n");
   }, [intake, responses, pct, compositeScore, crisisIds, concernIds, flaggedIds, eligiblePrograms]);
 
-  const handleCopy = () => {
-    const report = generateReport();
+  // Show the report and try to copy it. The dialog says "copied" only when the
+  // browser confirms it; otherwise the person can select the text and copy it.
+  const showReport = (report) => {
     setCopyContent(report);
+    setCopied(false);
     setShowCopyModal(true);
-    navigator.clipboard?.writeText(report);
+    const write = navigator.clipboard?.writeText(report);
+    if (write) write.then(() => setCopied(true), () => setCopied(false));
   };
+
+  const handleCopy = () => showReport(generateReport());
 
   const handleSendToChat = () => {
     const report = generateReport();
     if (typeof sendPrompt === "function") {
       sendPrompt(`Here are the SDOH screening results for my client. Generate referrals for the flagged domains and build a service plan.\n\n${report}`);
     } else {
-      setCopyContent(report);
-      setShowCopyModal(true);
-      navigator.clipboard?.writeText(report);
+      showReport(report);
     }
   };
 
@@ -235,27 +301,19 @@ export default function SDOHIntakeApp() {
   const previousScreenings = intake.clientId ? getClientScreenings(intake.clientId) : [];
   const clientHasPrevious = intake.clientId ? hasHistory(intake.clientId) : false;
 
-  // Close modal on Escape key
-  useEffect(() => {
-    if (!showCopyModal) return;
-    const handleKey = (e) => { if (e.key === "Escape") setShowCopyModal(false); };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [showCopyModal]);
-
   const colors = {
     bg: "var(--bg, #f8fafc)",
     card: "var(--card, #ffffff)",
     text: "var(--text, #1e293b)",
-    muted: "var(--muted, #64748b)",
+    muted: "var(--muted, #475569)",
     border: "var(--border, #e2e8f0)",
     accent: "#1e6bb8",
     accentLight: "#ebf4fa",
-    danger: "#dc2626",
+    danger: "#b91c1c",
     dangerLight: "#fef2f2",
-    warning: "#d97706",
+    warning: "#b45309",
     warningLight: "#fffbeb",
-    success: "#059669",
+    success: "#047857",
     successLight: "#ecfdf5",
   };
 
@@ -284,7 +342,7 @@ export default function SDOHIntakeApp() {
       <nav aria-label="Screening progress" style={{ display: "flex", gap: 4, marginBottom: 24 }}>
         {stepLabels.map((label, i) => (
           <div key={i} style={{ flex: 1, textAlign: "center" }}>
-            <div role="progressbar" aria-valuenow={i <= step ? 100 : 0} aria-valuemin={0} aria-valuemax={100} style={{ height: 4, borderRadius: 2, marginBottom: 6, background: i <= step ? colors.accent : colors.border, transition: "background 0.3s" }} />
+            <div aria-hidden="true" style={{ height: 4, borderRadius: 2, marginBottom: 6, background: i <= step ? colors.accent : colors.border, transition: "background 0.3s" }} />
             <span aria-current={i === step ? "step" : undefined} style={{ fontSize: 12, color: i <= step ? colors.accent : colors.muted, fontWeight: i === step ? 700 : 400 }}>{label}</span>
           </div>
         ))}
@@ -293,6 +351,49 @@ export default function SDOHIntakeApp() {
       {/* STEP 0: Intake */}
       {step === 0 && (
         <div role="form" aria-label={T("stepIntake")}>
+          <section aria-labelledby="storage-heading" style={{ background: colors.accentLight, border: `1px solid ${colors.border}`, borderRadius: 8, padding: "12px 14px", marginBottom: 20 }}>
+            <h2 id="storage-heading" style={{ fontSize: 15, fontWeight: 700, color: colors.text, margin: "0 0 6px" }}>{T("storageTitle")}</h2>
+            {storageMode === "memory" ? (
+              <>
+                <p style={{ fontSize: 14, margin: "0 0 10px" }}>{T("storageMemoryStatus")}</p>
+                {savedDataFound && (
+                  <p role="status" style={{ fontSize: 14, margin: "0 0 10px" }}>
+                    {T("storageOldData")}{" "}
+                    <button type="button" onClick={handleDeleteOldData} style={{ padding: "6px 12px", borderRadius: 6, border: `1px solid ${colors.danger}`, background: "#fff", color: colors.danger, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                      {T("storageDeleteOld")}
+                    </button>
+                  </p>
+                )}
+                <button type="button" onClick={handleStartSaving} style={{ padding: "8px 14px", borderRadius: 6, border: `1px solid ${colors.accent}`, background: "#fff", color: colors.accent, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                  {T("storageRemember")}
+                </button>
+                <p style={{ fontSize: 13, color: "#475569", margin: "8px 0 0" }}>{T("storageRememberHelp")}</p>
+                {storageBlocked && <p role="alert" style={{ fontSize: 14, color: "#b91c1c", margin: "8px 0 0" }}>{T("storageUnavailable")}</p>}
+              </>
+            ) : (
+              <>
+                <p style={{ fontSize: 14, margin: "0 0 10px" }}>{T("storageDeviceStatus")}</p>
+                {!confirmClear ? (
+                  <button type="button" onClick={() => setConfirmClear(true)} style={{ padding: "8px 14px", borderRadius: 6, border: `1px solid ${colors.danger}`, background: "#fff", color: "#b91c1c", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                    {T("storageClear")}
+                  </button>
+                ) : (
+                  <div role="group" aria-label={T("storageClear")}>
+                    <p role="alert" style={{ fontSize: 14, margin: "0 0 8px" }}>{T("storageClearConfirm")}</p>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button type="button" onClick={handleClearSaved} style={{ padding: "8px 14px", borderRadius: 6, border: "none", background: "#b91c1c", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                        {T("storageClearYes")}
+                      </button>
+                      <button type="button" onClick={() => setConfirmClear(false)} style={{ padding: "8px 14px", borderRadius: 6, border: `1px solid ${colors.border}`, background: "#fff", color: colors.text, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                        {T("storageCancel")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
           <Section title={T("clientInfo")}>
             <Row>
               <Field id="clientId" label={T("clientId")} value={intake.clientId} onChange={v => updateIntake("clientId", v)} placeholder={T("clientIdPlaceholder")} />
@@ -458,7 +559,7 @@ export default function SDOHIntakeApp() {
           <Section title={T("nextSteps")}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <ActionButton label={T("copyReport")} onClick={handleCopy} />
-              <ActionButton label={T("sendToChat")} onClick={handleSendToChat} primary />
+              {hasChat && <ActionButton label={T("sendToChat")} onClick={handleSendToChat} primary />}
               <ActionButton label={T("startNew")} onClick={handleReset} />
             </div>
           </Section>
@@ -533,8 +634,9 @@ export default function SDOHIntakeApp() {
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <div style={{ flex: "0 0 auto" }}>
-                      <label style={{ fontSize: 10, color: colors.muted, display: "block" }}>Follow-up</label>
+                      <label htmlFor={`referral-followup-${i}`} style={{ fontSize: 10, color: colors.muted, display: "block" }}>Follow-up</label>
                       <input
+                        id={`referral-followup-${i}`}
                         type="date"
                         value={ref.followUpDate || ""}
                         onChange={e => handleUpdateReferral(i, { followUpDate: e.target.value })}
@@ -542,12 +644,14 @@ export default function SDOHIntakeApp() {
                       />
                     </div>
                     <div style={{ flex: 1, minWidth: 150 }}>
-                      <label style={{ fontSize: 10, color: colors.muted, display: "block" }}>Notes</label>
+                      <label htmlFor={`referral-notes-${i}`} style={{ fontSize: 10, color: colors.muted, display: "block" }}>Notes</label>
                       <input
+                        id={`referral-notes-${i}`}
                         type="text"
                         value={ref.notes || ""}
                         onChange={e => handleUpdateReferral(i, { notes: e.target.value })}
                         placeholder="Provider notes..."
+                        autoComplete="off"
                         style={{ width: "100%", padding: "3px 6px", borderRadius: 4, border: `1px solid ${colors.border}`, fontSize: 11, boxSizing: "border-box" }}
                       />
                     </div>
@@ -585,11 +689,8 @@ export default function SDOHIntakeApp() {
           {/* Actions */}
           <Section title={T("nextSteps")}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <ActionButton label={T("copyReport")} onClick={() => {
-                const report = generateReport() + "\n\n" + generateReferralSummary(referrals);
-                setCopyContent(report); setShowCopyModal(true); navigator.clipboard?.writeText(report);
-              }} />
-              <ActionButton label={T("sendToChat")} onClick={handleSendToChat} primary />
+              <ActionButton label={T("copyReport")} onClick={() => showReport(generateReport() + "\n\n" + generateReferralSummary(referrals))} />
+              {hasChat && <ActionButton label={T("sendToChat")} onClick={handleSendToChat} primary />}
               <ActionButton label={T("startNew")} onClick={handleReset} />
             </div>
           </Section>
@@ -598,57 +699,44 @@ export default function SDOHIntakeApp() {
 
       {/* Warm Handoff Script Modal */}
       {handoffScript && (
-        <div role="dialog" aria-modal="true" aria-label="Warm handoff script" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 999 }} onClick={() => setHandoffScript(null)}>
-          <div style={{ background: "#fff", borderRadius: 12, padding: 20, maxWidth: 520, width: "90%", maxHeight: "80vh", overflow: "auto" }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Warm Handoff Script</h3>
-              <button onClick={() => setHandoffScript(null)} aria-label="Close" style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: colors.muted }}>×</button>
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>1. Call the Organization</h4>
-              {handoffScript.before.map((line, i) => <p key={i} style={{ fontSize: 12, margin: "2px 0", fontStyle: "italic", color: "#334155" }}>{line}</p>)}
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>2. Introduce the Client</h4>
-              {handoffScript.intro.map((line, i) => <p key={i} style={{ fontSize: 12, margin: "2px 0", fontStyle: "italic", color: "#334155" }}>{line}</p>)}
-            </div>
-
-            <div style={{ marginBottom: 14, background: "#f8fafc", padding: 10, borderRadius: 6 }}>
-              <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>Resource Details</h4>
-              {handoffScript.details.map((line, i) => <div key={i} style={{ fontSize: 12, margin: "2px 0" }}>{line}</div>)}
-            </div>
-
-            <div>
-              <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>3. After the Call</h4>
-              {handoffScript.after.map((line, i) => <div key={i} style={{ fontSize: 12, margin: "2px 0" }}>{line}</div>)}
-            </div>
+        <Dialog title="Warm Handoff Script" closeLabel={T("closeDialog")} onClose={() => setHandoffScript(null)}>
+          <div style={{ marginBottom: 14 }}>
+            <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>1. Call the Organization</h4>
+            {handoffScript.before.map((line, i) => <p key={i} style={{ fontSize: 12, margin: "2px 0", fontStyle: "italic", color: "#334155" }}>{line}</p>)}
           </div>
-        </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>2. Introduce the Client</h4>
+            {handoffScript.intro.map((line, i) => <p key={i} style={{ fontSize: 12, margin: "2px 0", fontStyle: "italic", color: "#334155" }}>{line}</p>)}
+          </div>
+
+          <div style={{ marginBottom: 14, background: "#f8fafc", padding: 10, borderRadius: 6 }}>
+            <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>Resource Details</h4>
+            {handoffScript.details.map((line, i) => <div key={i} style={{ fontSize: 12, margin: "2px 0" }}>{line}</div>)}
+          </div>
+
+          <div>
+            <h4 style={{ fontSize: 13, color: colors.accent, marginBottom: 4 }}>3. After the Call</h4>
+            {handoffScript.after.map((line, i) => <div key={i} style={{ fontSize: 12, margin: "2px 0" }}>{line}</div>)}
+          </div>
+        </Dialog>
       )}
 
       {/* Client History Modal */}
       {showHistory && (
-        <div role="dialog" aria-modal="true" aria-label="Client history" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 999 }} onClick={() => setShowHistory(false)}>
-          <div style={{ background: "#fff", borderRadius: 12, padding: 20, maxWidth: 520, width: "90%", maxHeight: "80vh", overflow: "auto" }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Previous Screenings — {intake.clientId}</h3>
-              <button onClick={() => setShowHistory(false)} aria-label="Close" style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: colors.muted }}>×</button>
-            </div>
-            {previousScreenings.map((s, i) => (
-              <div key={i} style={{ padding: "10px 12px", marginBottom: 6, borderRadius: 6, border: `1px solid ${colors.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{new Date(s.date).toLocaleDateString()}</div>
-                  <div style={{ fontSize: 11, color: colors.muted }}>Score: {s.compositeScore}/28 · {Object.values(s.responses).filter(r => r === "crisis").length} crisis · {Object.values(s.responses).filter(r => r === "concern").length} concern</div>
-                </div>
-                <button onClick={() => handleLoadPrevious(s)} style={{ padding: "5px 10px", borderRadius: 4, border: `1px solid ${colors.accent}`, background: colors.accentLight, color: colors.accent, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
-                  Load
-                </button>
+        <Dialog title={`Previous Screenings — ${intake.clientId}`} closeLabel={T("closeDialog")} onClose={() => setShowHistory(false)}>
+          {previousScreenings.map((s, i) => (
+            <div key={i} style={{ padding: "10px 12px", marginBottom: 6, borderRadius: 6, border: `1px solid ${colors.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{new Date(s.date).toLocaleDateString()}</div>
+                <div style={{ fontSize: 11, color: colors.muted }}>Score: {s.compositeScore}/28 · {Object.values(s.responses).filter(r => r === "crisis").length} crisis · {Object.values(s.responses).filter(r => r === "concern").length} concern</div>
               </div>
-            ))}
-          </div>
-        </div>
+              <button onClick={() => handleLoadPrevious(s)} style={{ padding: "5px 10px", borderRadius: 4, border: `1px solid ${colors.accent}`, background: colors.accentLight, color: colors.accent, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                Load
+              </button>
+            </div>
+          ))}
+        </Dialog>
       )}
 
       {/* Navigation */}
@@ -663,23 +751,68 @@ export default function SDOHIntakeApp() {
         )}
       </nav>
 
-      {/* Copy modal */}
+      <p data-storage-mode={storageMode} style={{ fontSize: 13, color: "#475569", textAlign: "center", margin: "12px 0 0" }}>
+        {storageMode === "memory" ? T("storageShortMemory") : T("storageShortDevice")}
+      </p>
+
+      {/* Report dialog */}
       {showCopyModal && (
-        <div role="dialog" aria-modal="true" aria-label={T("reportCopied")} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 999 }} onClick={() => setShowCopyModal(false)}>
-          <div style={{ background: "#fff", borderRadius: 12, padding: 20, maxWidth: 600, width: "90%", maxHeight: "80vh", overflow: "auto" }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>{T("reportCopied")}</h3>
-              <button onClick={() => setShowCopyModal(false)} aria-label={T("closeDialog")} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: colors.muted }}>×</button>
-            </div>
-            <pre style={{ background: "#f1f5f9", padding: 12, borderRadius: 8, fontSize: 11, whiteSpace: "pre-wrap", maxHeight: 400, overflow: "auto", lineHeight: 1.5 }}>{copyContent}</pre>
-          </div>
-        </div>
+        <Dialog title={copied ? T("reportCopied") : T("reportReady")} closeLabel={T("closeDialog")} onClose={() => setShowCopyModal(false)} wide>
+          <pre tabIndex={0} style={{ background: "#f1f5f9", padding: 12, borderRadius: 8, fontSize: 11, whiteSpace: "pre-wrap", maxHeight: 400, overflow: "auto", lineHeight: 1.5, margin: 0 }}>{copyContent}</pre>
+          {copied && <p style={{ fontSize: 13, color: "#475569", margin: "10px 0 0" }}>{T("reportClipboardNote")}</p>}
+        </Dialog>
       )}
     </div>
   );
 }
 
 // --- Reusable Components ---
+
+/**
+ * A modal dialog that works from the keyboard: focus moves into it when it
+ * opens, Tab stays inside it, Escape closes it, and focus returns to the
+ * button that opened it.
+ */
+function Dialog({ title, closeLabel, onClose, wide, children }) {
+  const boxRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const titleId = useId();
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    const box = boxRef.current;
+    box?.querySelector("button")?.focus();
+
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); closeRef.current(); return; }
+      if (e.key !== "Tab" || !box) return;
+      const items = box.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus();
+    };
+  }, []);
+
+  return (
+    <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 999 }} onClick={onClose}>
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby={titleId} style={{ background: "#fff", borderRadius: 12, padding: 20, maxWidth: wide ? 600 : 520, width: "90%", maxHeight: "80vh", overflow: "auto" }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h3 id={titleId} aria-live="polite" style={{ margin: 0, fontSize: 16 }}>{title}</h3>
+          <button type="button" onClick={onClose} aria-label={closeLabel} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#475569", minWidth: 32, minHeight: 32 }}>×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 function Section({ title, children }) {
   return (
@@ -699,7 +832,7 @@ function Field({ id, label, value, onChange, type = "text", placeholder, ...prop
   return (
     <div style={{ flex: 1, minWidth: 140 }}>
       <label htmlFor={fieldId} style={{ fontSize: 12, fontWeight: 500, color: "#475569", display: "block", marginBottom: 3 }}>{label}</label>
-      <input id={fieldId} type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+      <input id={fieldId} type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} autoComplete="off"
         style={{ width: "100%", padding: "7px 10px", border: "1px solid #e2e8f0", borderRadius: 6, fontSize: 13, boxSizing: "border-box", outline: "none" }}
         {...props} />
     </div>
@@ -729,7 +862,7 @@ function Toggle({ label, checked, onChange }) {
         padding: "6px 12px", borderRadius: 20, fontSize: 12, cursor: "pointer", fontWeight: checked ? 600 : 400,
         border: `1.5px solid ${checked ? "#1e6bb8" : "#e2e8f0"}`,
         background: checked ? "#ebf4fa" : "transparent",
-        color: checked ? "#1e6bb8" : "#64748b",
+        color: checked ? "#1e6bb8" : "#475569",
       }}
     >
       {checked ? "Yes: " : ""}{label}
@@ -741,7 +874,7 @@ function ScoreCard({ label, value, color }) {
   return (
     <div style={{ flex: 1, minWidth: 80, textAlign: "center", padding: "12px 8px", borderRadius: 8, border: `1px solid ${color}22`, background: `${color}08` }}>
       <div aria-label={label} style={{ fontSize: 22, fontWeight: 700, color }}>{value}</div>
-      <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{label}</div>
+      <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>{label}</div>
     </div>
   );
 }

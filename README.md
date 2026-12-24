@@ -63,7 +63,7 @@ Social service navigators, case managers, and community health workers spend sig
 
 ### 1. Client Intake
 
-Collects household composition, income, geography, and special circumstances to inform eligibility screening. Returning clients see a **"View Previous"** button to load past screening data.
+Collects household composition, income, geography, and special circumstances to inform eligibility screening. When staff have turned on **"Save screenings on this computer"**, returning clients see a **"View Previous"** button to load past screening data. By default nothing is saved (see [Privacy on this computer](#privacy-on-this-computer)).
 
 ```
 ┌─────────────────────────────────────────────┐
@@ -352,8 +352,8 @@ immigration     ████                        2
 │       │                           │                  │           │
 │       v                           v                  v           │
 │  ┌─────────────────────────────────────────────────────────┐    │
-│  │                    localStorage                          │    │
-│  │  Sessions · Client History · Referral Status             │    │
+│  │  storage.js: nothing is saved by default                 │    │
+│  │  If staff turn saving on: Sessions · Client History      │    │
 │  └─────────────────────────────────────────────────────────┘    │
 │                            │                                     │
 │                            v                                     │
@@ -425,6 +425,7 @@ immigration     ████                        2
 ```
 access-to-services/
 ├── intake-app.jsx              # React SDOH intake & screening component (4 steps)
+├── storage.js                  # Where data is kept: nothing by default, this browser only if staff opt in
 ├── resource-matcher.js         # Domain-to-resource matching engine
 ├── referral-tracker.js         # Referral status management & follow-up
 ├── client-history.js           # Client screening history & comparison
@@ -437,12 +438,21 @@ access-to-services/
 ├── scripts/
 │   └── validate.js             # Resource directory validation (schema + freshness)
 ├── tests/
-│   └── eligibility.test.js     # 58 automated tests (FPL, eligibility, data integrity)
+│   ├── eligibility.test.js     # 58 automated tests (FPL, eligibility, data integrity)
+│   ├── storage.test.mjs        # Storage modes: nothing saved by default, opt-in saving, clearing
+│   ├── intake-app.test.jsx     # The whole screening flow in a simulated browser
+│   ├── safety.test.mjs         # Quick exit, the danger-first question and the safety help
+│   └── site-config.test.mjs    # Hosting headers, page shell, and who may touch browser storage
+├── site/                       # The website around the tool: index.html, main.jsx, site.css
+│   ├── safety/                 # Quick exit, danger-first question, safety help (plain JS + CSS, same files as access-to-mediation)
+│   └── public/leave.html       # Where Quick exit goes when JavaScript is off
+├── vite.config.mjs             # Builds site/ into dist/ and copies mo-resources.json
+├── vercel.json                 # Hosting settings and security headers
 ├── .github/
 │   ├── workflows/validate.yml  # CI: validate + test on every PR
 │   ├── ISSUE_TEMPLATE/         # Templates for adding resources & reporting issues
 │   └── PULL_REQUEST_TEMPLATE.md
-├── package.json                # npm scripts: validate, test, check
+├── package.json                # npm scripts: validate, test, check, dev, build, test:site
 ├── CONTRIBUTING.md             # How to add resources and submit changes
 ├── SECURITY.md                 # Data handling, privacy, vulnerability reporting
 ├── LICENSE                     # Apache-2.0 (code) + CC-BY-4.0 (data)
@@ -480,7 +490,43 @@ function App() {
 }
 ```
 
-The component expects an optional global `sendPrompt(text)` function for chat integration. If unavailable, "Send to Chat" falls back to clipboard copy.
+The component uses an optional global `sendPrompt(text)` function for chat integration. Where there is none, as on a plain website, the "Send to Chat" button is left out and "Copy Report" shows the report to copy.
+
+It also takes an optional `onLangChange(code)` prop, called with `"en"` or `"es"` when the language changes, so the page around it can match.
+
+### Running the Screening Tool as a Website
+
+`site/` wraps the component in a page with a crisis bar on top and the Access To notice below. The site's build and test tools need Node 22.22 or later (Node 22 or 24). The validation scripts still run on older versions.
+
+```bash
+npm install        # once
+npm run dev        # local preview at http://localhost:5173
+npm run build      # writes the site to dist/
+npm run test:site  # storage, screening flow, safety parts and hosting-settings tests
+```
+
+`vercel.json` holds the hosting settings: the build command, the output folder and the security headers. The content security policy lets the page load only its own files, so the tool makes no request to any other site. The site is not online yet.
+
+### Safety on the website
+
+The page opens with one question, in English and Spanish: "Is anyone in danger right now?" A yes shows 911, 988 and the National Domestic Violence Hotline. A no opens the tool. The question is asked every time the page is opened, and the answer is not saved.
+
+A **Quick exit** button stays at the top of every screen. It covers the page, deletes anything the tool saved in this browser, and opens a weather website in place of the tool, so the Back button does not return to it. Pressing the Shift key 3 times does the same. It does not ask first. If screenings are saved on this computer, Quick exit deletes them.
+
+Quick exit cannot erase the browser's history, and it cannot hide the site from software that watches the device. The **Safety help** link at the top of every screen explains how to remove the site from the history, and when to use a private window or another device.
+
+All of this is plain HTML in `site/index.html`, so it shows even when JavaScript is off. `site/safety/safety.js` wires it up. The files in `site/safety/` are kept identical to the ones in access-to-mediation, so they can move into a shared app kit later. The Spanish text is a draft: a professional translator has not reviewed it yet, and the page says so.
+
+### Privacy on this computer
+
+The tool has two ways to handle data, shown at the top of the first step:
+
+| Mode | What is kept | Use it on |
+|------|--------------|-----------|
+| **Nothing is saved** (default) | Nothing is written to the browser. Answers are cleared when you start a new screening, reload the page or close the tab. The browser asks before a reload or close while answers are on screen. | Shared or public computers |
+| **Save screenings on this computer** (staff turn it on) | The screening in progress and up to 10 past screenings per client ID are kept in this browser's `localStorage`, until staff press **"Clear saved screenings and stop saving"**. | A private work computer |
+
+Either way, nothing is sent to a server. All browser storage goes through `storage.js`, and a test fails if another file uses it directly. Quick exit is the one exception: it can delete what was saved, and nothing more.
 
 ### Running Validation & Tests
 
@@ -493,6 +539,9 @@ node tests/eligibility.test.js
 
 # Run both
 npm run check
+
+# Website tests (storage modes, the screening flow, the safety parts, hosting settings). Needs `npm install` first.
+npm run test:site
 ```
 
 ---
@@ -518,9 +567,14 @@ The React component includes:
 - Semantic HTML (`<header>`, `<nav>`, `<section>`, `<fieldset>`)
 - ARIA attributes (`role="radiogroup"`, `aria-checked`, `role="switch"`, `aria-current`, `aria-label`, `aria-modal`)
 - Programmatic `<label htmlFor>` associations on all form fields
-- Keyboard support (Escape to close modals)
+- Keyboard support: a dialog takes focus when it opens, keeps Tab inside it, closes on Escape and returns focus to the button that opened it
+- Text colors with a contrast ratio of at least 4.5:1 on the backgrounds they sit on
+- On the website: a skip link, a visible focus ring, and a crisis bar with phone links on every step
+- On the website: "Skip to main content" and Quick exit are the first two stops for the Tab key, focus moves to each part of the safety help as it opens, and each press of Shift is announced
 - Screen reader announcements via `role="status"` and `role="alert"` for crisis warnings and progress
 - Language toggle (English / Spanish) with `lang` attribute on root element
+
+An automated scan (axe-core 4.14, WCAG 2.2 A and AA rules) of every step and dialog at phone width reported no findings on 2026-12-23. The safety question, the safety help and the Quick exit row were scanned the same way on the same day, also with no findings. An automated scan does not replace a check by a person who uses a screen reader, which has not been done yet.
 
 ---
 
@@ -540,7 +594,7 @@ The 14-domain screener is broader than the CMS 5-core AHC HRSN and comparable in
 - **Not a diagnostic tool.** This is an educational screening aid, not a clinical instrument or eligibility determination.
 - **Verify before sharing.** Always confirm phone numbers, hours, and addresses before giving them to clients. Resource data decays ~30-40% per year.
 - **Crisis takes priority.** If a client discloses immediate danger, domestic violence, or suicidal ideation, address safety first. 988 (crisis) · 1-800-799-7233 (DV) · 911 (emergency).
-- **Privacy.** The Client ID field should use internal identifiers only — never enter PII (names, SSNs, DOBs) into the screening tool. Data is stored in browser localStorage only.
+- **Privacy.** The Client ID field should use internal identifiers only — never enter PII (names, SSNs, DOBs) into the screening tool. By default nothing is saved: answers live only in the open page. If staff turn on "Save screenings on this computer", sessions and history are kept in that browser's localStorage until they clear them. Nothing is sent to a server.
 
 ---
 
