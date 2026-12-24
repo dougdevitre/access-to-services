@@ -13,7 +13,9 @@ This project handles sensitive information including:
 - **No server-side storage.** The React component runs entirely client-side. Screening data is never transmitted to a server by this tool.
 - **Nothing is saved by default.** Answers are held in the open page only. Starting a new screening, reloading the page or closing the tab clears them. This is the safe setting for a shared or public computer.
 - **Saving is opt-in.** If staff turn on "Save screenings on this computer", the screening in progress and up to 10 past screenings per client ID are stored in that browser's `localStorage`. They stay there until staff press "Clear saved screenings and stop saving", which deletes all of them. Turn saving on only on a private work computer.
-- **One place for storage.** All reads and writes go through `storage.js`. A test fails if any other file uses `localStorage`, `sessionStorage`, `indexedDB` or cookies.
+- **One place for storage.** All reads and writes go through `storage.js`. A test fails if any other file uses `localStorage`, `sessionStorage`, `indexedDB` or cookies. The one exception is Quick exit (`site/safety/safety.js`): it can delete the saved entries and nothing more, and a test checks that too.
+- **Quick exit deletes saved screenings without asking.** On the website, the Quick exit button, and three presses of the Shift key, cover the page, delete the screening in progress, the saved history and the saving switch, and open a weather website in place of the tool. It is for a person who needs to leave fast. Staff who save screenings should know that it does not ask first.
+- **Quick exit has limits.** It cannot erase the browser's history, and it cannot hide the site from software that watches the device. The page's Safety help says so and explains what a person can do.
 - **The website loads only its own files.** `vercel.json` sends a content security policy with no third-party hosts, so the page has no analytics, fonts or scripts from other sites.
 - **Clipboard.** The "Copy Report" feature writes to the system clipboard. Users should be aware that clipboard contents may be accessible to other applications.
 
